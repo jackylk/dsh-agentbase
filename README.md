@@ -2,6 +2,10 @@
 
 在 DSH 中查看同伴从网页提交的建议、投票，或创建自己的协作应用。需要 [AgentBase](https://agentbase.vip) 账号及支持 MCP OAuth 和账号面板的 DSH（目标版本 0.3.0-rc.2 及以上）。
 
+![上海两日游协作示意图。小雨在网页上提议早上去武康路拍照，阿哲用 WorkBuddy 推荐午餐，你在 DSH 里把两人的建议排进同一天。](assets/shanghai.png)
+
+[查看大图](assets/shanghai.png) · [English](#english)
+
 ## 安装和使用
 
 1. 在 DSH 插件安装界面选择 Git 来源，使用 `https://github.com/jackylk/dsh-agentbase.git`。支持安装规格的客户端可用 `git+https://github.com/jackylk/dsh-agentbase.git#v0.1.0`。若已有名为 agentbase 的手动 MCP 配置，请先停用，避免重名。
