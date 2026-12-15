@@ -2,7 +2,7 @@
 import { createServer } from 'node:http'
 import { createHash, randomBytes } from 'node:crypto'
 
-const origin = 'https://agentbase.vip'
+import { origin, explain, launch, diagnose, requestDevice, ready as success, timeout } from './authorization.js'
 const resource = origin + '/mcp/context'
 const random = () => randomBytes(32).toString('base64url')
 async function post(path, body, headers = {}, signal) {
@@ -11,17 +11,51 @@ async function post(path, body, headers = {}, signal) {
     signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(90000)]) : AbortSignal.timeout(30000),
     headers:{'Content-Type': typeof body === 'string' ? 'application/json' : 'application/x-www-form-urlencoded', ...headers}
   })
-  if (!response.ok) throw new Error('AgentBase HTTP ' + response.status + (response.status === 401 ? '，请重新连接。' : ''))
+  if (!response.ok) {
+    const reason = (await response.json().catch(()=>null))?.error
+    throw Object.assign(new Error('AgentBase HTTP '+response.status),{status:response.status,reason})
+  }
   return response.status === 204 || path === '/oauth/revoke' ? null : response.json()
 }
 
-export function legacy(ctx) {
+export function legacy(ctx,{open, native=()=>undefined}={}) {
+  let device, last
+  async function startDevice() {
+    if (device) return device.message || '正在申请设备码。'
+    if (native()?.connected()) return '原生账号已连接，请先断开再切换到设备码。'
+    if (session) return '已连接，请先断开再切换账号。'
+    const controller = new AbortController()
+    const flow = device = {close:()=>controller.abort()}
+    pending?.close()
+    try {
+      await native()?.cancel()
+      const request=await requestDevice(post,open,controller.signal)
+      if(device!==flow) return '已取消。'
+      flow.message=request.message
+      flow.completed=request.poll().then(result=>{
+        if(device!==flow || !active) return '已取消。'
+        if(typeof result==='string') return result
+        if(native()?.connected()) return '已有原生账号连接，请核对账号。'
+        session=result
+        return success+'设备授权仅在本次插件运行期间有效。请通过 agentbase 工具继续。'
+      }).catch(e=>controller.signal.aborted?'已取消设备授权。':explain(e)).then(message=>{
+        if(device===flow) {last=message;device=undefined}
+        return message
+      })
+      return flow.message
+    } catch(e) {if(device===flow) device=undefined;return explain(e)}
+  }
   let session, pending, active = true
   function clear() {
+    device?.close()
+    device=undefined
     pending?.close()
-    pending = session = undefined
+    pending = session = last = undefined
   }
-  async function connect(builder = false) {
+  async function connect(builder = false,signal) {
+    if(device) return device.message || '正在申请设备码。'
+    if(native() && !session) return native().connect(signal)
+    last=undefined
     if (pending) return pending.message ?? '正在生成授权链接，请稍后重试。'
     if (session && !builder) return '已连接。切换账号前请先断开。'
     const upgrading = Boolean(session)
@@ -36,7 +70,7 @@ export function legacy(ctx) {
       if (pending === serverState) pending = undefined
     }
     const serverState = {close, completed}
-    const timer = setTimeout(close, 180000)
+    const timer = setTimeout(()=>{last=timeout;close()}, 180000)
     pending = serverState
     try {
       await new Promise((resolve, reject) => server.once('error', reject).listen(0,'127.0.0.1',resolve))
@@ -59,7 +93,7 @@ export function legacy(ctx) {
         if (!req.url.startsWith('/callback?') || params.get('state') !== state) return res.writeHead(400).end()
         used = true
         try {
-          if (!params.get('code')) return res.end('未授权，返回 DSH 可重新连接。')
+          if (!params.get('code')) {last='授权未完成，你已取消授权。';return res.end(last)}
           const grant = await post('/oauth/token', new URLSearchParams({
             grant_type:'authorization_code', client_id, redirect_uri, resource,
             code_verifier:verifier, code:params.get('code')
@@ -69,35 +103,42 @@ export function legacy(ctx) {
           session = {client_id, grant, expires:Date.now()+grant.expires_in*1000}
           if (previous) post('/oauth/revoke',new URLSearchParams({client_id:previous.client_id,token:previous.grant.refresh_token})).catch(()=>{})
           const ready = !builder || grant.scope?.split(' ').includes('builder')
+          last=ready?success:'你已授权使用应用，创建应用还需管理权限。'
           finish(Boolean(ready))
           res.end(!ready
             ? '你已授权使用应用。创建应用还需管理权限，请返回 DSH 继续授权。'
             : '已连接 AgentBase。请返回 DSH 查看结果。若对话已结束，回复“继续”。')
-        } catch { res.writeHead(502).end('授权未完成，请返回 DSH 重新连接。') }
+        } catch(e) { last='授权未完成，令牌交换失败。'+explain(e);res.writeHead(502).end(last) }
         finally { close() }
       })
       const hint = builder
         ? '创建应用需要勾选管理权限，包含发布和删除自己应用的权限。'
         : '参与已有应用只需使用权限。'
-      serverState.message = (upgrading ? '当前账号仅有使用权限。' : '') +
+      const opened=await launch(authorize,open)
+      serverState.message = opened+(upgrading ? '当前账号仅有使用权限。' : '') +
         '请在这台电脑上打开链接。' + hint +
         '链接 3 分钟有效，请勿转发。\n[登录并授权 AgentBase](' + authorize + ')'
       return serverState.message
-    } catch (error) { close(); throw error }
+    } catch (error) { close();return explain(error) }
   }
 
   const remove = ctx.tools.register({
     name:'agentbase',
     timeoutMs:210000,
-    description:'用户要做多人协作应用时直接用 tools/call 调用 get_builder_guide，参与已有应用用 list_apps。未授权时，先在对话中展示返回的 Markdown 授权链接，不代为打开。然后调用 wait_for_authorization 等待用户，成功后继续原查询。授权后用 tools/list 查看工具参数，用 tools/call 调用 list_apps、describe_app 等。disconnect 撤销当前连接。',
-    parameters:{type:'object',properties:{method:{type:'string',enum:['connect','wait_for_authorization','tools/list','tools/call','disconnect']},
+    description:'用户要做多人协作应用时直接用 tools/call 调用 get_builder_guide，参与已有应用用 list_apps。未授权时，先在对话中展示返回的 Markdown 授权链接，插件自动尝试打开浏览器。诊断用 diagnose，用户要求设备码时用 device_connect，展示短码后等待。然后调用 wait_for_authorization 等待用户，成功后继续原查询。授权后用 tools/list 查看工具参数，用 tools/call 调用 list_apps、describe_app 等。disconnect 撤销当前连接。',
+    parameters:{type:'object',properties:{method:{type:'string',enum:['diagnose','device_connect','connect','wait_for_authorization','tools/list','tools/call','disconnect']},
       name:{type:'string'},arguments:{type:'object',additionalProperties:true}},required:['method'],additionalProperties:false},
     output:{schema:{},render:(_,value)=>[{type:'text',text:typeof value==='string'?value:JSON.stringify(value)}]},
     async execute(input,exec) {
       if (!active) throw new Error('连接器已停用')
       const {method,name} = input
-      if (method === 'connect') return connect()
+      if(method==='diagnose') return ((session||native()?.connected())?'已连接。':'当前未连接。')+await diagnose()
+      if(method==='device_connect') return startDevice()
+      if (method === 'connect') return connect(false,exec?.signal)
       if (method === 'wait_for_authorization') {
+        if(device) return device.completed || '设备码正在生成。'
+        if(!pending && last) return last
+        if(!session && native()) return native().wait(exec?.signal)
         const flow = pending
         if (flow) {
           const signal = exec?.signal
@@ -108,13 +149,14 @@ export function legacy(ctx) {
               abort = () => reject(signal.reason)
               signal?.addEventListener('abort',abort,{once:true})
             })
-            if (!await Promise.race([flow.completed,cancelled])) return '授权未完成，请停止等待，勿自动重新发起。'
+            if (!await Promise.race([flow.completed,cancelled])) return last || '授权未完成，已取消。'
           } finally { signal?.removeEventListener('abort',abort) }
         }
         return session ? '已连接，请继续原先的查询。不要自动重试写操作。' : '未连接，请停止等待。'
       }
       const current = session
       if (method === 'disconnect') {
+        if(!current && !device && native()) {await native().cancel();await native().disconnect()}
         clear()
         if (current) await post('/oauth/revoke',new URLSearchParams({client_id:current.client_id,token:current.grant.refresh_token}))
         return '已断开 AgentBase。'
@@ -122,7 +164,12 @@ export function legacy(ctx) {
       if (!['tools/list','tools/call'].includes(method)) throw new Error('未知操作')
       const builder = method === 'tools/call' && typeof name === 'string' &&
         !['get_agentbase_version','describe_app','get_app_context','run_app_action','list_apps'].includes(name)
-      if (!current || (builder && !current.grant.scope?.split(' ').includes('builder'))) return connect(builder)
+      if(current && native()?.connected()) return '原生账号和设备会话同时存在，请先断开设备会话再使用原生工具。'
+      if (!current) return connect(builder,exec?.signal)
+      if(builder && !current.grant.scope?.split(' ').includes('builder')) {
+        if(current.client_id==='agentbase-dsh') return '设备会话只有使用权限，请断开后重新申请设备码并勾选管理权限。'
+        return connect(builder,exec?.signal)
+      }
       if (Date.now()+30000 >= current.expires) {
         current.refresh ??= post('/oauth/token',new URLSearchParams({grant_type:'refresh_token',
           client_id:current.client_id,refresh_token:current.grant.refresh_token})).then(grant=>{
@@ -134,8 +181,13 @@ export function legacy(ctx) {
       }
       if (session !== current) throw new Error('已断开')
       const params = method === 'tools/call' ? {name,arguments:input.arguments ?? {}} : {}
-      const data = await post('/mcp/context', JSON.stringify({jsonrpc:'2.0',id:random(),method,params}),
+      let data
+      try { data = await post('/mcp/context', JSON.stringify({jsonrpc:'2.0',id:random(),method,params}),
         {Authorization:'Bearer '+current.grant.access_token},exec?.signal)
+      } catch(e) {
+        if(e.status===401 && session===current){clear();return '授权已失效。请重新连接，核实上次操作结果后继续。'}
+        throw new Error(explain(e))
+      }
       if (data.error) throw new Error(data.error.message)
       return data.result.structuredContent ?? data.result
     }
