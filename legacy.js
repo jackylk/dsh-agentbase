@@ -172,7 +172,7 @@ export function legacy(ctx,{open, native=()=>undefined}={}) {
       }
       if (!['tools/list','tools/call'].includes(method)) throw new Error('未知操作')
       const builder = method === 'tools/call' && typeof name === 'string' &&
-        !['get_agentbase_identity','get_agentbase_version','describe_app','get_app_context','run_app_action','list_apps'].includes(name)
+        !['get_agentbase_identity','get_agentbase_version','describe_app','get_app_context','run_app_action','list_apps','search_apps','disconnect_app'].includes(name)
       if(current && native()?.connected()) return '原生账号和设备会话同时存在，请先断开设备会话再使用原生工具。'
       if (!current) return connect(builder,exec?.signal)
       if(builder && !current.grant.scope?.split(' ').includes('builder')) {
@@ -198,7 +198,7 @@ export function legacy(ctx,{open, native=()=>undefined}={}) {
       if (session !== current) throw new Error('已断开')
       const params = method === 'tools/call' ? {name,arguments:input.arguments ?? {}} : {}
       const read = method==='tools/list' || ['get_agentbase_identity','get_agentbase_version','get_builder_guide',
-        'describe_app','get_app_context','list_apps','get_release_status'].includes(name)
+        'describe_app','get_app_context','list_apps','search_apps','get_release_status'].includes(name)
       const send=()=>post('/mcp/context',JSON.stringify({jsonrpc:'2.0',id:random(),method,params}),
         {Authorization:'Bearer '+current.grant.access_token},exec?.signal)
       const sent=current.grant
