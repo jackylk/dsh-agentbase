@@ -21,9 +21,12 @@ export function legacy(ctx) {
     pending?.close()
     pending = session = undefined
   }
-  async function connect() {
-    if (session) return '已连接。切换账号前请先断开。'
-    if (pending) return '请先完成浏览器授权，或断开后重新连接。'
+  async function connect(builder = false) {
+    if (pending) return pending.message ?? '正在生成授权链接，请稍后重试。'
+    if (session && !builder) return '已连接。切换账号前请先断开。'
+    const upgrading = Boolean(session)
+
+
     const verifier = random(), state = random(), start = '/' + random()
     const server = createServer()
     const close = () => {
@@ -62,18 +65,28 @@ export function legacy(ctx) {
             code_verifier:verifier, code:params.get('code')
           }))
           if (!active || pending !== serverState) return res.writeHead(410).end()
+          const previous = session
           session = {client_id, grant, expires:Date.now()+grant.expires_in*1000}
-          res.end('已连接 AgentBase。返回 DSH，试试“列出我加入的应用”。')
+          if (previous) post('/oauth/revoke',new URLSearchParams({client_id:previous.client_id,token:previous.grant.refresh_token})).catch(()=>{})
+          res.end(builder && !grant.scope?.split(' ').includes('builder')
+            ? '你已授权使用应用。创建应用还需管理权限，请返回 DSH 继续授权。'
+            : '已连接 AgentBase。回到刚才的 DSH 对话，回复“继续”即可。')
         } catch { res.writeHead(502).end('授权未完成，请返回 DSH 重新连接。') }
         finally { close() }
       })
-      return '请在运行 DSH 的电脑上打开以下链接，核对账号与权限。链接 3 分钟有效，请勿转发。\nhttp://' + host + start
+      const hint = builder
+        ? '创建应用需要勾选管理权限，包含发布和删除自己应用的权限。'
+        : '参与已有应用只需使用权限。'
+      serverState.message = (upgrading ? '当前账号仅有使用权限。' : '') +
+        '请在这台电脑上打开链接，登录或注册 AgentBase。' + hint +
+        '确认授权后回到这里回复“继续”。链接 3 分钟有效，请勿转发。\nhttp://' + host + start
+      return serverState.message
     } catch (error) { close(); throw error }
   }
 
   const remove = ctx.tools.register({
     name:'agentbase',
-    description:'连接 AgentBase 时调用 connect，向用户原样展示链接，请用户自行打开，不要代为授权。授权后用 tools/list 查看工具参数，用 tools/call 调用 list_apps、describe_app 等。disconnect 撤销当前连接。',
+    description:'用户要做多人协作应用时直接用 tools/call 调用 get_builder_guide，参与已有应用用 list_apps。未授权会返回链接，请原样展示给用户，不要代为授权。授权后用 tools/list 查看工具参数，用 tools/call 调用 list_apps、describe_app 等。disconnect 撤销当前连接。',
     parameters:{type:'object',properties:{method:{type:'string',enum:['connect','tools/list','tools/call','disconnect']},
       name:{type:'string'},arguments:{type:'object',additionalProperties:true}},required:['method'],additionalProperties:false},
     output:{schema:{},render:(_,value)=>[{type:'text',text:typeof value==='string'?value:JSON.stringify(value)}]},
@@ -87,8 +100,10 @@ export function legacy(ctx) {
         if (current) await post('/oauth/revoke',new URLSearchParams({client_id:current.client_id,token:current.grant.refresh_token}))
         return '已断开 AgentBase。'
       }
-      if (!current) return '尚未连接，请用户先发起连接 AgentBase。'
       if (!['tools/list','tools/call'].includes(method)) throw new Error('未知操作')
+      const builder = method === 'tools/call' && typeof name === 'string' &&
+        !['get_agentbase_version','describe_app','get_app_context','run_app_action','list_apps'].includes(name)
+      if (!current || (builder && !current.grant.scope?.split(' ').includes('builder'))) return connect(builder)
       if (Date.now()+30000 >= current.expires) {
         current.refresh ??= post('/oauth/token',new URLSearchParams({grant_type:'refresh_token',
           client_id:current.client_id,refresh_token:current.grant.refresh_token})).then(grant=>{

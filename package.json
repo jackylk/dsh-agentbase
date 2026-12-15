@@ -1,19 +1,21 @@
 {
   "name": "dsh-agentbase",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "type": "module",
-  "description": "AgentBase Context Apps for DeepSeek Harness",
+  "description": "Try “Build a shared trip planner on AgentBase”. Confirm access in your browser when prompted.",
   "main": "./index.js",
   "exports": {
     ".": "./index.js",
     "./package.json": "./package.json",
-    "./cordis.patch.yml": "./cordis.patch.yml"
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./locale/*.json": "./locale/*.json"
   },
   "files": [
     "index.js",
     "icon.svg",
     "cordis.patch.yml",
-    "legacy.js"
+    "legacy.js",
+    "locale/*.json"
   ],
   "icon": "./icon.svg",
   "dsh": {
