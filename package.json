@@ -1,6 +1,6 @@
 {
   "name": "dsh-agentbase",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "description": "AgentBase Context Apps for DeepSeek Harness",
   "main": "./index.js",
@@ -12,7 +12,8 @@
   "files": [
     "index.js",
     "icon.svg",
-    "cordis.patch.yml"
+    "cordis.patch.yml",
+    "legacy.js"
   ],
   "icon": "./icon.svg",
   "dsh": {
@@ -21,10 +22,7 @@
     }
   },
   "engines": {
-    "dsh": ">=0.3.0-rc.2"
-  },
-  "peerDependencies": {
-    "@deepseek-ai/cordis": "~4.2.0"
+    "dsh": "0.2.1-rc.2 || >=0.3.0-rc.2"
   },
   "repository": "https://github.com/jackylk/dsh-agentbase.git"
 }
