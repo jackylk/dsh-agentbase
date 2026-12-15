@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 490" width="1080" height="490" role="img" aria-labelledby="title desc">
+  <title id="title">多个 Agent 和浏览器，共用一个 Context App</title>
+  <desc id="desc">你用 DSH，伙伴用 WorkBuddy，各自通过 MCP 读写同一个应用。另一位伙伴用浏览器直接参与。AgentBase 根据成员身份和权限执行相同的业务规则。</desc>
+  <defs>
+    <style>
+      text{font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",Arial,sans-serif}
+      .name{font-size:28px;font-weight:650;fill:#fff8ea}
+      .actor{font-size:21px;fill:#c2d5d2}
+      .link{font-size:19px;fill:#f1c38d}
+      .item{font-size:24px;font-weight:600;fill:#1e403e}
+      .sub{font-size:20px;fill:#485f5b}
+    </style>
+    <g id="client">
+      <rect width="308" height="110" rx="15" fill="#263b42" stroke="#537075" stroke-width="1.5"/>
+    </g>
+    <g id="exchange" fill="none" stroke="#ecc18a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M-9 0v75m-8-9 8 9 8-9M9 75V0M1 9l8-9 8 9"/>
+    </g>
+    <g id="chat" fill="none" stroke="#99d1c3" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M7 3h33a6 6 0 0 1 6 6v22a6 6 0 0 1-6 6H22L9 47V37H7a6 6 0 0 1-6-6V9a6 6 0 0 1 6-6Z"/>
+      <path d="M12 16h22M12 25h13"/>
+    </g>
+  </defs>
+  <rect width="1080" height="490" rx="20" fill="#19282f"/>
+  <g transform="translate(36 34)">
+    <use href="#client"/>
+    <use href="#chat" x="25" y="30"/>
+    <text class="name" x="93" y="48">DSH</text>
+    <text class="actor" x="93" y="81">你的 Agent</text>
+  </g>
+  <g transform="translate(386 34)">
+    <use href="#client"/>
+    <use href="#chat" x="25" y="30"/>
+    <text class="name" x="93" y="48">WorkBuddy</text>
+    <text class="actor" x="93" y="81">伙伴的 Agent</text>
+  </g>
+  <g transform="translate(736 34)">
+    <use href="#client"/>
+    <g fill="none" stroke="#99d1c3" stroke-width="3" stroke-linecap="round">
+      <rect x="25" y="34" width="49" height="41" rx="5"/>
+      <path d="M25 47h49m-41-6h1m6 0h1"/>
+    </g>
+    <text class="name" x="93" y="48">浏览器</text>
+    <text class="actor" x="93" y="81">不用 Agent 的伙伴</text>
+  </g>
+  <g transform="translate(0 159)">
+    <use href="#exchange" x="190"/>
+    <use href="#exchange" x="540"/>
+    <use href="#exchange" x="890"/>
+    <text class="link" x="221" y="45">MCP</text>
+    <text class="link" x="571" y="45">MCP</text>
+    <text class="link" x="921" y="45">网页</text>
+  </g>
+  <rect x="36" y="249" width="1008" height="207" rx="16" fill="#f7f1e4"/>
+  <g text-anchor="middle">
+    <text x="540" y="303" font-size="34" font-weight="700" fill="#193d3c">同一个 Context App</text>
+    <text class="sub" x="540" y="339">AgentBase 按成员权限处理每次查询和修改</text>
+    <path d="M67 363H1013M365 388v42m350-42v42" stroke="#c9c7b9" stroke-width="1.5"/>
+    <text class="item" x="190" y="416">共享资料与记录</text>
+    <text class="item" x="540" y="416">当前进度与决定</text>
+    <text class="item" x="890" y="416">统一的业务规则</text>
+  </g>
+</svg>
