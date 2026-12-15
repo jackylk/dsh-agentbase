@@ -25,16 +25,17 @@ export function legacy(ctx) {
     if (pending) return pending.message ?? '正在生成授权链接，请稍后重试。'
     if (session && !builder) return '已连接。切换账号前请先断开。'
     const upgrading = Boolean(session)
-
-
-    const verifier = random(), state = random(), start = '/' + random()
+    const verifier = random(), state = random()
     const server = createServer()
+    let finish
+    const completed = new Promise(resolve => { finish = resolve })
     const close = () => {
+      finish(false)
       clearTimeout(timer)
       server.close()
       if (pending === serverState) pending = undefined
     }
-    const serverState = {close}
+    const serverState = {close, completed}
     const timer = setTimeout(close, 180000)
     pending = serverState
     try {
@@ -54,7 +55,6 @@ export function legacy(ctx) {
         res.setHeader('Referrer-Policy','no-referrer')
         res.setHeader('Content-Type','text/plain; charset=utf-8')
         if (req.method !== 'GET' || req.headers.host !== host || used || pending !== serverState) return res.writeHead(403).end()
-        if (req.url === start) return res.writeHead(302,{Location:authorize}).end()
         const params = new URLSearchParams(req.url.split('?')[1])
         if (!req.url.startsWith('/callback?') || params.get('state') !== state) return res.writeHead(400).end()
         used = true
@@ -68,9 +68,11 @@ export function legacy(ctx) {
           const previous = session
           session = {client_id, grant, expires:Date.now()+grant.expires_in*1000}
           if (previous) post('/oauth/revoke',new URLSearchParams({client_id:previous.client_id,token:previous.grant.refresh_token})).catch(()=>{})
-          res.end(builder && !grant.scope?.split(' ').includes('builder')
+          const ready = !builder || grant.scope?.split(' ').includes('builder')
+          finish(Boolean(ready))
+          res.end(!ready
             ? '你已授权使用应用。创建应用还需管理权限，请返回 DSH 继续授权。'
-            : '已连接 AgentBase。回到刚才的 DSH 对话，回复“继续”即可。')
+            : '已连接 AgentBase。请返回 DSH 查看结果。若对话已结束，回复“继续”。')
         } catch { res.writeHead(502).end('授权未完成，请返回 DSH 重新连接。') }
         finally { close() }
       })
@@ -78,22 +80,39 @@ export function legacy(ctx) {
         ? '创建应用需要勾选管理权限，包含发布和删除自己应用的权限。'
         : '参与已有应用只需使用权限。'
       serverState.message = (upgrading ? '当前账号仅有使用权限。' : '') +
-        '请在这台电脑上打开链接，登录或注册 AgentBase。' + hint +
-        '确认授权后回到这里回复“继续”。链接 3 分钟有效，请勿转发。\nhttp://' + host + start
+        '请在这台电脑上打开链接。' + hint +
+        '链接 3 分钟有效，请勿转发。\n[登录并授权 AgentBase](' + authorize + ')'
       return serverState.message
     } catch (error) { close(); throw error }
   }
 
   const remove = ctx.tools.register({
     name:'agentbase',
-    description:'用户要做多人协作应用时直接用 tools/call 调用 get_builder_guide，参与已有应用用 list_apps。未授权会返回链接，请原样展示给用户，不要代为授权。授权后用 tools/list 查看工具参数，用 tools/call 调用 list_apps、describe_app 等。disconnect 撤销当前连接。',
-    parameters:{type:'object',properties:{method:{type:'string',enum:['connect','tools/list','tools/call','disconnect']},
+    timeoutMs:210000,
+    description:'用户要做多人协作应用时直接用 tools/call 调用 get_builder_guide，参与已有应用用 list_apps。未授权时，先在对话中展示返回的 Markdown 授权链接，不代为打开。然后调用 wait_for_authorization 等待用户，成功后继续原查询。授权后用 tools/list 查看工具参数，用 tools/call 调用 list_apps、describe_app 等。disconnect 撤销当前连接。',
+    parameters:{type:'object',properties:{method:{type:'string',enum:['connect','wait_for_authorization','tools/list','tools/call','disconnect']},
       name:{type:'string'},arguments:{type:'object',additionalProperties:true}},required:['method'],additionalProperties:false},
     output:{schema:{},render:(_,value)=>[{type:'text',text:typeof value==='string'?value:JSON.stringify(value)}]},
     async execute(input,exec) {
       if (!active) throw new Error('连接器已停用')
       const {method,name} = input
       if (method === 'connect') return connect()
+      if (method === 'wait_for_authorization') {
+        const flow = pending
+        if (flow) {
+          const signal = exec?.signal
+          signal?.throwIfAborted()
+          let abort
+          try {
+            const cancelled = new Promise((_,reject) => {
+              abort = () => reject(signal.reason)
+              signal?.addEventListener('abort',abort,{once:true})
+            })
+            if (!await Promise.race([flow.completed,cancelled])) return '授权未完成，请停止等待，勿自动重新发起。'
+          } finally { signal?.removeEventListener('abort',abort) }
+        }
+        return session ? '已连接，请继续原先的查询。不要自动重试写操作。' : '未连接，请停止等待。'
+      }
       const current = session
       if (method === 'disconnect') {
         clear()
