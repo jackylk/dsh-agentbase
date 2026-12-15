@@ -6,11 +6,20 @@ import { origin, explain, launch, diagnose, requestDevice, ready as success, tim
 const resource = origin + '/mcp/context'
 const random = () => randomBytes(32).toString('base64url')
 async function post(path, body, headers = {}, signal) {
-  const response = await fetch(origin + path, {
+  const options = {
     method:'POST', redirect:'error', body,
     signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(90000)]) : AbortSignal.timeout(30000),
     headers:{'Content-Type': typeof body === 'string' ? 'application/json' : 'application/x-www-form-urlencoded', ...headers}
-  })
+  }
+  let response
+  try { response = await fetch(origin + path, options) }
+  catch (error) {
+    // Only retry a connection known to have failed before the HTTP request could be sent.
+    const cause=error.cause
+    const handshake=cause?.code==='ECONNRESET' && /before secure TLS connection was established/i.test(cause.message)
+    if (options.signal.aborted || !(handshake || ['EAI_AGAIN','UND_ERR_CONNECT_TIMEOUT'].includes(cause?.code))) throw error
+    response = await fetch(origin + path,options)
+  }
   if (!response.ok) {
     const reason = (await response.json().catch(()=>null))?.error
     throw Object.assign(new Error('AgentBase HTTP '+response.status),{status:response.status,reason})
@@ -125,7 +134,7 @@ export function legacy(ctx,{open, native=()=>undefined}={}) {
   const remove = ctx.tools.register({
     name:'agentbase',
     timeoutMs:210000,
-    description:'用户要做多人协作应用时直接用 tools/call 调用 get_builder_guide，参与已有应用用 list_apps。未授权时，先在对话中展示返回的 Markdown 授权链接，插件自动尝试打开浏览器。诊断用 diagnose，用户要求设备码时用 device_connect，展示短码后等待。然后调用 wait_for_authorization 等待用户，成功后继续原查询。授权后用 tools/list 查看工具参数，用 tools/call 调用 list_apps、describe_app 等。disconnect 撤销当前连接。',
+    description:'用户要做多人协作应用时先用 tools/call 调用 get_agentbase_identity，再按权限使用 get_builder_guide 或 list_apps。未授权时，先在对话中展示返回的 Markdown 授权链接，插件自动尝试打开浏览器。诊断用 diagnose，用户要求设备码时用 device_connect，展示短码后等待。然后调用 wait_for_authorization 等待用户，成功后继续原查询。授权后用 tools/list 查看工具参数，用 tools/call 调用 list_apps、describe_app 等。disconnect 撤销当前连接。',
     parameters:{type:'object',properties:{method:{type:'string',enum:['diagnose','device_connect','connect','wait_for_authorization','tools/list','tools/call','disconnect']},
       name:{type:'string'},arguments:{type:'object',additionalProperties:true}},required:['method'],additionalProperties:false},
     output:{schema:{},render:(_,value)=>[{type:'text',text:typeof value==='string'?value:JSON.stringify(value)}]},
@@ -163,31 +172,55 @@ export function legacy(ctx,{open, native=()=>undefined}={}) {
       }
       if (!['tools/list','tools/call'].includes(method)) throw new Error('未知操作')
       const builder = method === 'tools/call' && typeof name === 'string' &&
-        !['get_agentbase_version','describe_app','get_app_context','run_app_action','list_apps'].includes(name)
+        !['get_agentbase_identity','get_agentbase_version','describe_app','get_app_context','run_app_action','list_apps'].includes(name)
       if(current && native()?.connected()) return '原生账号和设备会话同时存在，请先断开设备会话再使用原生工具。'
       if (!current) return connect(builder,exec?.signal)
       if(builder && !current.grant.scope?.split(' ').includes('builder')) {
         if(current.client_id==='agentbase-dsh') return '设备会话只有使用权限，请断开后重新申请设备码并勾选管理权限。'
         return connect(builder,exec?.signal)
       }
-      if (Date.now()+30000 >= current.expires) {
+      async function refresh() {
         current.refresh ??= post('/oauth/token',new URLSearchParams({grant_type:'refresh_token',
           client_id:current.client_id,refresh_token:current.grant.refresh_token})).then(grant=>{
           current.grant = grant
           current.expires = Date.now()+grant.expires_in*1000
-        }).catch(()=>{if(session===current) clear(); throw new Error('请重新连接 AgentBase')})
+        }).catch(e=>{
+          if(e.reason==='invalid_grant' || e.status===401) {
+            if(session===current) clear()
+            throw new Error('授权已失效，请重新连接 AgentBase，核对身份后继续。')
+          }
+          throw new Error(explain(e)+' 请稍后重试连接。')
+        })
           .finally(()=>{current.refresh=undefined})
         await current.refresh
       }
+      if (Date.now()+30000 >= current.expires) await refresh()
       if (session !== current) throw new Error('已断开')
       const params = method === 'tools/call' ? {name,arguments:input.arguments ?? {}} : {}
-      let data
-      try { data = await post('/mcp/context', JSON.stringify({jsonrpc:'2.0',id:random(),method,params}),
+      const read = method==='tools/list' || ['get_agentbase_identity','get_agentbase_version','get_builder_guide',
+        'describe_app','get_app_context','list_apps','get_release_status'].includes(name)
+      const send=()=>post('/mcp/context',JSON.stringify({jsonrpc:'2.0',id:random(),method,params}),
         {Authorization:'Bearer '+current.grant.access_token},exec?.signal)
-      } catch(e) {
-        if(e.status===401 && session===current){clear();return '授权已失效。请重新连接，核实上次操作结果后继续。'}
-        throw new Error(explain(e))
+      const sent=current.grant
+      let data
+      try { data=await send() }
+      catch(e) {
+        if (e.status===401 && session===current && read) {
+          if (sent===current.grant) await refresh()
+          if(session!==current) throw new Error('账号已变化，先核对身份。')
+          try { data=await send() } catch(retry) {e=retry}
+        }
+        if(!data) {
+          if(e.status===401) {
+            if(session===current && (read || sent===current.grant)) clear()
+            return '授权已失效。请重新连接，核实上次操作结果后继续。'
+          }
+          if(e.status===403) return '权限不足，请核对账号、成员资格和管理权限。'
+          throw new Error(explain(e)+(read?'':' 操作结果未知，请先核实，勿重复提交。'))
+        }
       }
+      if (session!==current) throw new Error('账号已变化，请核对身份和操作结果。')
+      if (data.error?.data?.reason==='insufficient_scope') return '权限不足，请确认是否需要管理我的应用。'
       if (data.error) throw new Error(data.error.message)
       return data.result.structuredContent ?? data.result
     }

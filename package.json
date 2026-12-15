@@ -1,6 +1,6 @@
 {
   "name": "dsh-agentbase",
-  "version": "0.1.4",
+  "version": "0.2.0",
   "type": "module",
   "description": "Try “Build a shared trip planner on AgentBase”. Confirm access in your browser when prompted.",
   "main": "./index.js",
@@ -15,6 +15,7 @@
     "icon.svg",
     "cordis.patch.yml",
     "legacy.js",
+    "skill.js",
     "authorization.js",
     "locale/*.json"
   ],

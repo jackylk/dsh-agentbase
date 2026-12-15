@@ -8,6 +8,7 @@ export const timeout = '授权未完成，等待已超时。若浏览器已确�
 
 export function explain(error) {
   const code = String(error?.cause?.code || error?.code || error?.name)
+  if (code==='ECONNRESET') return '网络连接被中断。请检查公司代理或网关，确认能访问 agentbase.vip。'
   if (/CERT|TLS|SSL|SELF_SIGNED/.test(code)) return 'HTTPS 证书校验失败。请联系公司的网络管理员检查证书信任。'
   if (/ENOTFOUND|EAI_AGAIN/.test(code)) return '无法解析 agentbase.vip，请检查 DNS 或公司网络。'
   if (/EADDR|EACCES|EPERM/.test(code)) return '无法启动本机回调，请选择设备码连接。'
