@@ -4,6 +4,13 @@ import { createHash, randomBytes } from 'node:crypto'
 
 import { origin, explain, launch, diagnose, requestDevice, ready as success, timeout } from './authorization.js'
 const resource = origin + '/mcp/context'
+const builderTools = new Set([
+  'get_builder_guide','search_templates','install_template','list_owned_spaces','manage_space_details',
+  'rename_space','remove_space_member','rollback_space','set_space_published','delete_space',
+  'upload_space_files','submit_space_release','resume_space_release','get_space_release_status',
+  'check_space_release','activate_space_release','create_guest_invite','reissue_guest_invite',
+  'revoke_guest_invite','get_public_share','create_public_share','close_public_share'
+])
 const random = () => randomBytes(32).toString('base64url')
 async function post(path, body, headers = {}, signal) {
   const options = {
@@ -134,7 +141,7 @@ export function legacy(ctx,{open, native=()=>undefined}={}) {
   const remove = ctx.tools.register({
     name:'agentbase',
     timeoutMs:210000,
-    description:'用户要做多人协作应用时先用 tools/call 调用 get_agentbase_identity，再按权限使用 get_builder_guide 或 list_apps。未授权时，先在对话中展示返回的 Markdown 授权链接，插件自动尝试打开浏览器。诊断用 diagnose，用户要求设备码时用 device_connect，展示短码后等待。然后调用 wait_for_authorization 等待用户，成功后继续原查询。授权后用 tools/list 查看工具参数，用 tools/call 调用 list_apps、describe_app 等。disconnect 撤销当前连接。',
+    description:'查询或修改现有空间内容时，先核对身份，用 list_spaces 和 describe_space 查看 object_catalog，必要时用 list_object_actions，先查目标再操作。用户要做多人协作应用时先用 tools/call 调用 get_agentbase_identity，再按权限使用 get_builder_guide 或 list_spaces。未授权时，先在对话中展示返回的 Markdown 授权链接，插件自动尝试打开浏览器。诊断用 diagnose，用户要求设备码时用 device_connect，展示短码后等待。然后调用 wait_for_authorization 等待用户，成功后继续原查询。授权后用 tools/list 查看工具参数，用 tools/call 调用 list_spaces、describe_space 等。disconnect 撤销当前连接。',
     parameters:{type:'object',properties:{method:{type:'string',enum:['diagnose','device_connect','connect','wait_for_authorization','tools/list','tools/call','disconnect']},
       name:{type:'string'},arguments:{type:'object',additionalProperties:true}},required:['method'],additionalProperties:false},
     output:{schema:{},render:(_,value)=>[{type:'text',text:typeof value==='string'?value:JSON.stringify(value)}]},
@@ -171,8 +178,8 @@ export function legacy(ctx,{open, native=()=>undefined}={}) {
         return '已断开 AgentBase。'
       }
       if (!['tools/list','tools/call'].includes(method)) throw new Error('未知操作')
-      const builder = method === 'tools/call' && typeof name === 'string' &&
-        !['get_agentbase_identity','get_agentbase_version','describe_app','request_app_data','list_apps','search_apps','disconnect_app'].includes(name)
+      // Discovery and participation use the member grant. The server checks each tool.
+      const builder = method === 'tools/call' && builderTools.has(name)
       if(current && native()?.connected()) return '原生账号和设备会话同时存在，请先断开设备会话再使用原生工具。'
       if (!current) return connect(builder,exec?.signal)
       if(builder && !current.grant.scope?.split(' ').includes('builder')) {
@@ -198,7 +205,8 @@ export function legacy(ctx,{open, native=()=>undefined}={}) {
       if (session !== current) throw new Error('已断开')
       const params = method === 'tools/call' ? {name,arguments:input.arguments ?? {}} : {}
       const read = method==='tools/list' || ['get_agentbase_identity','get_agentbase_version','get_builder_guide',
-        'describe_app','list_apps','search_apps','get_release_status'].includes(name)
+        'describe_space','list_spaces','search_apps','get_space_release_status','list_object_actions',
+        'get_space_map','list_context_objects','list_view_sources','search_context','explore_context'].includes(name)
       const send=()=>post('/mcp/context',JSON.stringify({jsonrpc:'2.0',id:random(),method,params}),
         {Authorization:'Bearer '+current.grant.access_token},exec?.signal)
       const sent=current.grant
