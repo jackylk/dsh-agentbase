@@ -1,6 +1,6 @@
 {
-  "name": "dsh-agentbase",
-  "version": "0.3.6",
+  "name": "@jackylk/dsh-agentbase",
+  "version": "0.3.7",
   "type": "module",
   "description": "Try “Build a shared trip planner on AgentBase”. Confirm access in your browser when prompted.",
   "main": "./index.js",
@@ -28,5 +28,12 @@
   "engines": {
     "dsh": ">=0.2.1-rc.2"
   },
-  "repository": "https://github.com/jackylk/dsh-agentbase.git"
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jackylk/dsh-agentbase.git"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  }
 }

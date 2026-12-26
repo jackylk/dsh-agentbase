@@ -2,7 +2,7 @@
 
 这个插件让你在 DSH 里创建或使用一个多人共享的应用（**Context App**）。同伴可以用自己的 Agent，也可以直接打开网页。大家在应用里提交的资料、进度和决定，都能由有权限的成员和他们的 Agent 继续使用。
 
-![DSH 和 WorkBuddy 通过 MCP 读写同一个 Context App，其他成员直接用浏览器参与。AgentBase 按成员权限执行统一的业务规则。](assets/context-app.svg)
+![DSH 和 WorkBuddy 通过 MCP 读写同一个 Context App，其他成员直接用浏览器参与。AgentBase 按成员权限执行统一的业务规则。](https://raw.githubusercontent.com/jackylk/dsh-agentbase/main/assets/context-app.svg)
 
 比如团队一起开发项目，测试同事在网页上记录了一个支付问题，开发同事用 WorkBuddy 更新了修复进度。你在 DSH 里问“上线前还有哪些问题没解决？”，它就能查询这份项目记录。**不用把大家的聊天记录重新发给每个 Agent。**
 
@@ -12,15 +12,21 @@
 
 已有空间可直接说“查一下上海两日游，外滩散步能改到晚上八点吗？”插件会引导 Agent 先看当前空间的对象、视图、字段和操作说明，再查具体行程。如果只支持调整晚餐和散步的先后，Agent 应说明限制，保留原安排。查询对象只需成员访问权限。
 
-插件 v0.3.6 支持 DSH 0.2.1-rc.2 及以上版本（含 0.2.2-rc.1 等预发布版本）。
+插件 v0.3.7 支持 DSH 0.2.1-rc.2 及以上版本（含 0.2.2-rc.1 等预发布版本）。
 
-1. 在 DSH 插件页选择 Git 来源，填入 `https://github.com/jackylk/dsh-agentbase`，安装并启用插件。若已手动配置同名 MCP 服务，请先停用，避免重名。
+1. 在 DSH 插件页添加插件，选择 npm 来源，填入包名 `@jackylk/dsh-agentbase`，安装并启用插件。若已手动配置同名 MCP 服务，请先停用，避免重名。
 2. 新开对话，直接说 **“用 AgentBase 帮我做个三人旅行规划应用，大家都能推荐景点和投票。”**
 3. 首次使用时，按提示在浏览器登录或[注册 AgentBase](https://agentbase.vip)，核对账号和权限。创建应用需要管理权限，包含发布和删除自己应用的权限。只参与已有应用时，保留使用权限即可。
    请在运行 DSH 的电脑上，使用插件打开的系统浏览器完成授权，确认地址为 agentbase.vip。DSH 内置浏览器会拦截返回本机的请求。若没有弹出窗口或停在「正在返回客户端」，请说「用设备码连接 AgentBase」。
 4. 授权后回到原对话。如果 DSH 正在等待授权，完成后即可继续查询。若对话已结束，回复 **“继续”**。写入不会自动重试。
 
 想核对正在使用的账号，可以问 **“我在 AgentBase 用的是哪个账号？能创建应用吗？”** 插件会查询当前连接的身份和权限。个人 API Key、网页登录和 Agent 授权分别管理，重置个人 Key 不会断开已授权的插件。
+
+### 在 DSH 中更新
+
+打开「插件」，点击「刷新」，进入 AgentBase 的「版本」。有兼容的新稳定版时，点击「更新到」并确认。按提示重启插件，再新开对话检查连接。
+
+如果之前用 Git 地址安装且看不到更新入口，先记下插件设置，移除旧的 AgentBase 插件，再按上面的 npm 包名安装一次。切换来源后可能需要重新授权。
 
 ### 如何保留一次决定的依据？
 
@@ -50,12 +56,12 @@
 
 发布后，你把邀请链接发给小雨和阿哲。小雨用浏览器，阿哲用 WorkBuddy，你用 DSH。三个人的建议都保存在同一个应用里，你核对路线后再确认行程。
 
-![上海两日游协作示意图。中间是三人共享的 Context App。左侧小雨在网页选武康路，阿哲用 WorkBuddy 推荐老吉士酒家。右侧发起人让 DSH 加入外滩夜景、编排行程，再在网页上确认。](assets/shanghai.png)
+![上海两日游协作示意图。中间是三人共享的 Context App。左侧小雨在网页选武康路，阿哲用 WorkBuddy 推荐老吉士酒家。右侧发起人让 DSH 加入外滩夜景、编排行程，再在网页上确认。](https://raw.githubusercontent.com/jackylk/dsh-agentbase/main/assets/shanghai.png)
 
-[查看示例大图](assets/shanghai.png)
+[查看示例大图](https://raw.githubusercontent.com/jackylk/dsh-agentbase/main/assets/shanghai.png)
 
 ## English
 
 This plugin lets you create and use shared Context Apps from DSH. Teammates can use another MCP client or a browser. Each app keeps the shared records and enforces the same rules for every participant.
 
-Install the Git bundle on DSH 0.2.1-rc.2 or later, including intermediate prereleases such as 0.2.2-rc.1. Ask “Build a shared trip planner on AgentBase”. Approve access in the system browser. Embedded tabs may block the local callback. If the callback fails, ask “Check my AgentBase connection” or “Connect AgentBase with a device code”. Enter only your own code at https://agentbase.vip/browser/device within three minutes. Never share the code or link. DSH 0.3.0-rc.2 and newer normally manage credentials in the account panel. Device sessions and DSH versions without native account management require reconnection after restart. **builder** is optional and permits management, including publishing and deletion. Revoke access at the link above. This is a community plugin. See the [connection guide](https://agentbase.vip/docs/agent-connect) for manual setup.
+Install `@jackylk/dsh-agentbase` by npm package name on DSH 0.2.1-rc.2 or later, including intermediate prereleases such as 0.2.2-rc.1. Refresh Plugins and check Versions for compatible updates. If a Git install has no update option, save your settings and replace it once with the npm install. Ask “Build a shared trip planner on AgentBase”. Approve access in the system browser. Embedded tabs may block the local callback. If the callback fails, ask “Check my AgentBase connection” or “Connect AgentBase with a device code”. Enter only your own code at https://agentbase.vip/browser/device within three minutes. Never share the code or link. DSH 0.3.0-rc.2 and newer normally manage credentials in the account panel. Device sessions and DSH versions without native account management require reconnection after restart. **builder** is optional and permits management, including publishing and deletion. Revoke access at the link above. This is a community plugin. See the [connection guide](https://agentbase.vip/docs/agent-connect) for manual setup.

@@ -59,7 +59,7 @@ function native(ctx) {
     toolLoading: 'eager'
   })
   ctx.inject(['mcpAccounts'], scope => {
-    scope.effect(() => scope.mcpAccounts.register({ server: name, packageName: 'dsh-agentbase', copy }),
+    scope.effect(() => scope.mcpAccounts.register({ server: name, packageName: '@jackylk/dsh-agentbase', copy }),
       'AgentBase account')
   })
 }
