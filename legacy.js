@@ -70,8 +70,8 @@ export function legacy(ctx,{open, native=()=>undefined}={}) {
   }
   async function connect(builder = false,signal) {
     if(device) return device.message || '正在申请设备码。'
-    if(native() && !session) return native().connect(signal)
     last=undefined
+    if(native() && !session) return native().connect(signal)
     if (pending) return pending.message ?? '正在生成授权链接，请稍后重试。'
     if (session && !builder) return '已连接。切换账号前请先断开。'
     const upgrading = Boolean(session)
@@ -132,8 +132,7 @@ export function legacy(ctx,{open, native=()=>undefined}={}) {
         : '参与已有应用只需使用权限。'
       const opened=await launch(authorize,open)
       serverState.message = opened+(upgrading ? '当前账号仅有使用权限。' : '') +
-        '请在这台电脑上打开链接。' + hint +
-        '链接 3 分钟有效，请勿转发。\n[登录并授权 AgentBase](' + authorize + ')'
+        hint
       return serverState.message
     } catch (error) { close();return explain(error) }
   }
@@ -141,7 +140,7 @@ export function legacy(ctx,{open, native=()=>undefined}={}) {
   const remove = ctx.tools.register({
     name:'agentbase',
     timeoutMs:210000,
-    description:'查询或修改现有空间内容时，先核对身份，用 list_spaces 和 describe_space 查看 object_catalog，必要时用 list_object_actions，先查目标再操作。用户要做多人协作应用时先用 tools/call 调用 get_agentbase_identity，再按权限使用 get_builder_guide 或 list_spaces。未授权时，先在对话中展示返回的 Markdown 授权链接，插件自动尝试打开浏览器。诊断用 diagnose，用户要求设备码时用 device_connect，展示短码后等待。然后调用 wait_for_authorization 等待用户，成功后继续原查询。授权后用 tools/list 查看工具参数，用 tools/call 调用 list_spaces、describe_space 等。disconnect 撤销当前连接。',
+    description:'查询或修改现有空间内容时，先核对身份，用 list_spaces 和 describe_space 查看 object_catalog，必要时用 list_object_actions，先查目标再操作。用户要做多人协作应用时先用 tools/call 调用 get_agentbase_identity，再按权限使用 get_builder_guide 或 list_spaces。插件会打开系统浏览器，请提示用户在那里授权，不要发送本机回调登录链接。若浏览器未能打开或用户要求设备码，用 device_connect，展示设备授权页和短码。调用 wait_for_authorization 等待，成功后继续原查询。诊断用 diagnose。授权后用 tools/list 查看工具参数，用 tools/call 调用 list_spaces、describe_space 等。disconnect 撤销当前连接。',
     parameters:{type:'object',properties:{method:{type:'string',enum:['diagnose','device_connect','connect','wait_for_authorization','tools/list','tools/call','disconnect']},
       name:{type:'string'},arguments:{type:'object',additionalProperties:true}},required:['method'],additionalProperties:false},
     output:{schema:{},render:(_,value)=>[{type:'text',text:typeof value==='string'?value:JSON.stringify(value)}]},

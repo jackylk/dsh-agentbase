@@ -7,6 +7,7 @@ export const ready = '已连接 AgentBase。继续原来的读取或规划操作
 export const timeout = '授权未完成，等待已超时。若浏览器已确认但 DSH 没有收到回调，请选择设备码连接。'
 
 export function explain(error) {
+  if (error instanceof BrowserUnavailable) return error.message
   const code = String(error?.cause?.code || error?.code || error?.name)
   if (code==='ECONNRESET') return '网络连接被中断。请检查公司代理或网关，确认能访问 agentbase.vip。'
   if (/CERT|TLS|SSL|SELF_SIGNED/.test(code)) return 'HTTPS 证书校验失败。请联系公司的网络管理员检查证书信任。'
@@ -22,12 +23,21 @@ export async function launch(url, open = openBrowser) {
   const dest = new URL(url)
   if (dest.origin!==origin || dest.username || dest.password ||
       !['/oauth/authorize','/browser/device'].includes(dest.pathname)) throw new Error('授权地址无效')
+  // The DSH guest browser blocks navigation to its own MCP loopback listener.
+  // Keep OAuth URLs in the system browser. Only the device page is safe in chat.
+  const device = dest.pathname === '/browser/device'
   try {
     await open(dest.href)
-    return '已请求打开默认浏览器。若没有打开，请点击下方链接。'
+    return device ? '请在设备授权页输入下方设备码。' :
+      '请在本机系统浏览器中完成 AgentBase 授权。若没有弹出窗口，请说「用设备码连接 AgentBase」。'
   } catch {
-    return '未能启动浏览器，请手动点击下方链接。'
+    if (device) return '请打开下方设备授权页。'
+    throw new BrowserUnavailable()
   }
+}
+
+class BrowserUnavailable extends Error {
+  constructor() { super('未能打开系统浏览器，请改用 device_connect 获取设备码。无需等待本机回调。') }
 }
 
 function openBrowser(url) {
@@ -64,7 +74,7 @@ export function nativeFlow(manager,open) {
         if (attempt.phase==='waiting-browser' && attempt.authorizationUrl) {
           if (link?.id===id) return link.message
           const hint=await launch(attempt.authorizationUrl,open)
-          const message=hint+' 创建应用请勾选「管理我的应用」。链接请勿转发。\n[登录并授权 AgentBase]('+attempt.authorizationUrl+')'
+          const message=hint+' 查看空间只需使用权限，创建应用才需要勾选「管理我的应用」。'
           link={id,message}
           return message
         }
@@ -75,7 +85,11 @@ export function nativeFlow(manager,open) {
         attempt=view()?.authorization
       }
       return timeout
-    } catch(e) {signal?.throwIfAborted(); return explain(e)+' 可改用设备码连接。'}
+    } catch(e) {
+      signal?.throwIfAborted()
+      if(e instanceof BrowserUnavailable) return explain(e)
+      return explain(e)+' 可改用设备码连接。'
+    }
   }
   return {
     connect(signal) { return starting ??= connect(signal).finally(()=>{starting=undefined}) },
