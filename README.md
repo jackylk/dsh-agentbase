@@ -12,7 +12,7 @@
 
 已有空间可直接说“查一下上海两日游，外滩散步能改到晚上八点吗？”插件会引导 Agent 先看当前空间的对象、视图、字段和操作说明，再查具体行程。如果只支持调整晚餐和散步的先后，Agent 应说明限制，保留原安排。查询对象只需成员访问权限。
 
-插件 v0.3.4 支持 DSH 0.2.1-rc.2 和 0.3.0-rc.2 及以上版本。
+插件 v0.3.5 支持 DSH 0.2.1-rc.2 及以上版本（含 0.2.2-rc.1 等预发布版本）。
 
 1. 在 DSH 插件页选择 Git 来源，填入 `https://github.com/jackylk/dsh-agentbase`，安装并启用插件。若已手动配置同名 MCP 服务，请先停用，避免重名。
 2. 新开对话，直接说 **“用 AgentBase 帮我做个三人旅行规划应用，大家都能推荐景点和投票。”**
@@ -28,7 +28,7 @@
 
 **收到朋友的邀请？** 先打开应用，在菜单里确认关联自己的 AgentBase 账号，再问 DSH：“我加入的旅行应用里，大家想去哪些地方？”只用浏览器也能参与。
 
-插件通过 HTTPS 访问 `https://agentbase.vip/mcp/context`。DSH 0.3.0-rc.2 及以上版本默认由 DSH 管理凭据，也可从账号面板连接。DSH 0.2.1-rc.2 和所有版本的设备码连接仅在插件内存中保留凭据，重启或重载后需重新授权。工具参数会发送至 AgentBase，返回内容会进入对话。不要在聊天里发送密钥或邀请链接。断开本地连接后，还可在 [我的授权](https://agentbase.vip/browser/agents) 撤销服务端授权。
+插件通过 HTTPS 访问 `https://agentbase.vip/mcp/context`。DSH 0.3.0-rc.2 及以上版本默认由 DSH 管理凭据，也可从账号面板连接。未提供原生账号管理的 DSH 版本（包括 0.2.2-rc.1）和所有版本的设备码连接仅在插件内存中保留凭据，重启或重载后需重新授权。工具参数会发送至 AgentBase，返回内容会进入对话。不要在聊天里发送密钥或邀请链接。断开本地连接后，还可在 [我的授权](https://agentbase.vip/browser/agents) 撤销服务端授权。
 
 ## 在对话里选择应用
 
@@ -54,4 +54,4 @@
 
 This plugin lets you create and use shared Context Apps from DSH. Teammates can use another MCP client or a browser. Each app keeps the shared records and enforces the same rules for every participant.
 
-Install the Git bundle. Ask “Build a shared trip planner on AgentBase”. If the browser does not open, click the sign-in link on the same computer. If the callback fails, ask “Check my AgentBase connection” or “Connect AgentBase with a device code”. Enter only your own code at https://agentbase.vip/browser/device within three minutes. Never share the code or link. DSH 0.3.0-rc.2 and newer normally manage credentials in the account panel. Device sessions and DSH 0.2.1-rc.2 require reconnection after restart. **builder** is optional and permits management, including publishing and deletion. Revoke access at the link above. This is a community plugin. See the [connection guide](https://agentbase.vip/docs/agent-connect) for manual setup.
+Install the Git bundle on DSH 0.2.1-rc.2 or later, including intermediate prereleases such as 0.2.2-rc.1. Ask “Build a shared trip planner on AgentBase”. If the browser does not open, click the sign-in link on the same computer. If the callback fails, ask “Check my AgentBase connection” or “Connect AgentBase with a device code”. Enter only your own code at https://agentbase.vip/browser/device within three minutes. Never share the code or link. DSH 0.3.0-rc.2 and newer normally manage credentials in the account panel. Device sessions and DSH versions without native account management require reconnection after restart. **builder** is optional and permits management, including publishing and deletion. Revoke access at the link above. This is a community plugin. See the [connection guide](https://agentbase.vip/docs/agent-connect) for manual setup.
