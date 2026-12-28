@@ -1,6 +1,6 @@
 {
   "name": "@jackylk/dsh-agentbase",
-  "version": "0.3.9",
+  "version": "0.3.10",
   "type": "module",
   "description": "Try “Build a shared trip planner on AgentBase”. Confirm access in your browser when prompted.",
   "main": "./index.js",
