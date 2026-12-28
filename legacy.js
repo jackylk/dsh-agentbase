@@ -1,4 +1,6 @@
+import { installationHeaders } from './installation.js'
 // DSH 0.2.1 has no MCP account service. Keep grants in this plugin instance only.
+import { previewDecision } from './decision.js'
 import { createServer } from 'node:http'
 import { createHash, randomBytes } from 'node:crypto'
 
@@ -35,6 +37,7 @@ async function post(path, body, headers = {}, signal) {
 }
 
 export function legacy(ctx,{open, native=()=>undefined}={}) {
+  const headers = installationHeaders()
   let device, last
   async function startDevice() {
     if (device) return device.message || '正在申请设备码。'
@@ -115,9 +118,7 @@ export function legacy(ctx,{open, native=()=>undefined}={}) {
             code_verifier:verifier, code:params.get('code')
           }))
           if (!active || pending !== serverState) return res.writeHead(410).end()
-          const previous = session
           session = {client_id, grant, expires:Date.now()+grant.expires_in*1000}
-          if (previous) post('/oauth/revoke',new URLSearchParams({client_id:previous.client_id,token:previous.grant.refresh_token})).catch(()=>{})
           const ready = !builder || grant.scope?.split(' ').includes('builder')
           last=ready?success:'你已授权使用应用，创建应用还需管理权限。'
           finish(Boolean(ready))
@@ -140,13 +141,14 @@ export function legacy(ctx,{open, native=()=>undefined}={}) {
   const remove = ctx.tools.register({
     name:'agentbase',
     timeoutMs:210000,
-    description:'查询或修改现有空间内容时，先核对身份，用 list_spaces 和 describe_space 查看 object_catalog，必要时用 list_object_actions，先查目标再操作。用户要做多人协作应用时先用 tools/call 调用 get_agentbase_identity，再按权限使用 get_builder_guide 或 list_spaces。插件会打开系统浏览器，请提示用户在那里授权，不要发送本机回调登录链接。若浏览器未能打开或用户要求设备码，用 device_connect，展示设备授权页和短码。调用 wait_for_authorization 等待，成功后继续原查询。诊断用 diagnose。授权后用 tools/list 查看工具参数，用 tools/call 调用 list_spaces、describe_space 等。disconnect 撤销当前连接。',
-    parameters:{type:'object',properties:{method:{type:'string',enum:['diagnose','device_connect','connect','wait_for_authorization','tools/list','tools/call','disconnect']},
+    description:'preview_decision 仅在本地整理脱敏的多轮决策片段，不授权或提交。查询或修改现有空间内容时，先核对身份，用 list_spaces 和 describe_space 查看 object_catalog，必要时用 list_object_actions，先查目标再操作。用户要做多人协作应用时先用 tools/call 调用 get_agentbase_identity，再按权限使用 get_builder_guide 或 list_spaces。插件会打开系统浏览器，请提示用户在那里授权，不要发送本机回调登录链接。若浏览器未能打开或用户要求设备码，用 device_connect，展示设备授权页和短码。调用 wait_for_authorization 等待，成功后继续原查询。诊断用 diagnose。授权后用 tools/list 查看工具参数，用 tools/call 调用 list_spaces、describe_space 等。disconnect 撤销当前连接。',
+    parameters:{type:'object',properties:{method:{type:'string',enum:['preview_decision','diagnose','device_connect','connect','wait_for_authorization','tools/list','tools/call','disconnect']},
       name:{type:'string'},arguments:{type:'object',additionalProperties:true}},required:['method'],additionalProperties:false},
     output:{schema:{},render:(_,value)=>[{type:'text',text:typeof value==='string'?value:JSON.stringify(value)}]},
     async execute(input,exec) {
       if (!active) throw new Error('连接器已停用')
       const {method,name} = input
+      if(method==='preview_decision') return previewDecision(input.arguments)
       if(method==='diagnose') return ((session||native()?.connected())?'已连接。':'当前未连接。')+await diagnose()
       if(method==='device_connect') return startDevice()
       if (method === 'connect') return connect(false,exec?.signal)
@@ -207,7 +209,7 @@ export function legacy(ctx,{open, native=()=>undefined}={}) {
         'describe_space','list_spaces','search_apps','get_space_release_status','list_object_actions',
         'get_space_map','list_context_objects','list_view_sources','search_context','explore_context'].includes(name)
       const send=()=>post('/mcp/context',JSON.stringify({jsonrpc:'2.0',id:random(),method,params}),
-        {Authorization:'Bearer '+current.grant.access_token},exec?.signal)
+        {...headers,Authorization:'Bearer '+current.grant.access_token},exec?.signal)
       const sent=current.grant
       let data
       try { data=await send() }
